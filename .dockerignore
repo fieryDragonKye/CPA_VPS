@@ -34,6 +34,7 @@ skills
 web/*
 plugin
 plugin-freetier
+plugin-agentrouter
 !web/LICENSE
 tools
 # Keep only runtime statistics modules/data in this build context.
