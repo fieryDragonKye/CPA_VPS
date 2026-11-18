@@ -49,6 +49,8 @@ class StoreTests(unittest.TestCase):
             migrated = Store(legacy)
             row = migrated.events({})["rows"][0]
             self.assertIsNone(row["ttft_ms"])
+            self.assertIsNone(row["failure_reason"])
+            self.assertIsNone(row["failure_status"])
             self.assertEqual(row["total_tokens"], 42)
             self.assertEqual(migrated.summary({})["stored_records"], 1)
 
@@ -76,6 +78,51 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.ingest([record, record]), 1)
         reopened = Store(self.store.path)
         self.assertEqual(reopened.summary({})["requests"], 1)
+
+    def test_failure_metadata_is_classified_without_persisting_body_or_changing_identity(self):
+        payloads = [
+            ({"status_code": 500, "body": 'Post "https://example.test/?token=private-fixture": stream error: stream ID 1; PROTOCOL_ERROR; received from peer'}, "http2Protocol", 500),
+            ({"status_code": 500, "body": "utls: TLS handshake: EOF"}, "tlsEof", 500),
+            ({"status_code": 429, "body": '{"error":{"code":"insufficient_quota","message":"private-fixture"}}'}, "quota", 429),
+            ({"status_code": 500, "body": "Post request: context canceled"}, "canceled", 500),
+            ({"status_code": 429, "body": "private-fixture"}, "rateLimited", 429),
+            ({"status_code": 502, "code": "private-fixture", "body": "private-fixture"}, None, 502),
+            ({"status_code": True, "code": {}, "body": []}, None, None),
+        ]
+        for index, (fail, reason, status) in enumerate(payloads):
+            with self.subTest(reason=reason):
+                failed = event(failed=True, model=f"test-failure-{index}")
+                record = {**failed, "fail": fail}
+                normalized = normalize(record, failure_tracking_since=self.store.failure_tracking_since)
+                self.assertEqual(normalized["id"], normalize(failed)["id"])
+                self.assertNotIn("private-fixture", json.dumps(normalized))
+                self.assertEqual(self.store.ingest([record, failed]), 1)
+                row = self.store.events({"model": failed["model"]})["rows"][0]
+                self.assertEqual(row["failure_reason"], reason)
+                self.assertEqual(row["failure_status"], status)
+                self.assertNotIn("private-fixture", json.dumps(row))
+        successful = normalize(
+            event(fail={"code": "rate_limit_exceeded", "status_code": 429}),
+            failure_tracking_since=self.store.failure_tracking_since,
+        )
+        self.assertIsNone(successful["failure_reason"])
+        self.assertIsNone(successful["failure_status"])
+
+    def test_late_events_before_failure_tracking_have_no_failure_reason(self):
+        activation = self.store.failure_tracking_since
+        old = datetime.fromtimestamp(datetime.fromisoformat(activation).timestamp() - 60, timezone.utc)
+        fail = {"code": "rate_limit_exceeded", "status_code": 429}
+        reopened = Store(self.store.path)
+        self.assertEqual(reopened.failure_tracking_since, activation)
+        reopened.ingest([
+            event(timestamp=old.isoformat(), model="before", failed=True, fail=fail),
+            event(timestamp=activation, model="after", failed=True, fail=fail),
+        ])
+        rows = {row["model"]: row for row in reopened.events({})["rows"]}
+        self.assertIsNone(rows["before"]["failure_reason"])
+        self.assertIsNone(rows["before"]["failure_status"])
+        self.assertEqual(rows["after"]["failure_reason"], "rateLimited")
+        self.assertEqual(rows["after"]["failure_status"], 429)
 
     def test_filters_and_reasoning_not_double_billed(self):
         self.store.ingest([event(), event(model="other", failed=True, request_id="other-id")])

@@ -52,7 +52,80 @@ def nullable_ttft(value: object) -> float | None:
     return float(value) if 0 < value <= 10**12 and math.isfinite(value) else None
 
 
-def normalize(record: object) -> dict | None:
+FAILURE_CODES = {
+    "auth_unavailable": "authUnavailable",
+    "invalid_api_key": "authentication",
+    "authentication_error": "authentication",
+    "insufficient_quota": "quota",
+    "rate_limit_exceeded": "rateLimited",
+    "rate_limit_error": "rateLimited",
+    "turn_rate_limit_exceeded": "rateLimited",
+    "context_length_exceeded": "contextLength",
+    "model_not_found": "modelUnavailable",
+    "stream_truncated": "streamTruncated",
+    "h2_stream_protocol_error": "http2Protocol",
+    "context_canceled": "canceled",
+    "client_disconnected": "canceled",
+    "deadline_exceeded": "timeout",
+    "upstream_timeout": "timeout",
+    "channel_upstream_timeout": "timeout",
+}
+FAILURE_STATUSES = {
+    401: "authentication",
+    402: "quota",
+    403: "forbidden",
+    408: "timeout",
+    429: "rateLimited",
+    499: "canceled",
+    504: "timeout",
+}
+
+
+def failure_metadata(value: object) -> tuple[str | None, int | None]:
+    """Extract a fixed category and status. Never persist upstream text."""
+    if not isinstance(value, dict):
+        return None, None
+    raw_status = value.get("status_code")
+    status = raw_status if type(raw_status) is int and 400 <= raw_status <= 599 else None
+    code = value.get("code")
+    reason = FAILURE_CODES.get(code.strip().lower()) if isinstance(code, str) and len(code) <= 64 else None
+    if reason:
+        return reason, status
+
+    body = value.get("body")
+    if isinstance(body, str) and len(body) <= 16384:
+        body = body.strip()
+        if body.startswith("{"):
+            try:
+                parsed = json.loads(body)
+            except (ValueError, RecursionError):
+                parsed = None
+            error = parsed.get("error", parsed) if isinstance(parsed, dict) else None
+            if isinstance(error, dict):
+                for key in ("code", "type"):
+                    code = error.get(key)
+                    if isinstance(code, str) and len(code) <= 64:
+                        reason = FAILURE_CODES.get(code.strip().lower())
+                        if reason:
+                            return reason, status
+            # Structured upstream messages may contain echoed request data.
+        elif "\n" not in body and len(body) <= 2048:
+            message = body.lower()
+            if "stream error:" in message and re.search(r"\bprotocol_error\b", message):
+                return "http2Protocol", status
+            if re.search(r"\btls handshake:\s*(?:unexpected )?eof$", message):
+                return "tlsEof", status
+            if re.search(r"(?:^|:\s*)(?:unexpected )?eof$", message):
+                return "connectionClosed", status
+            if re.search(r"(?:^|:\s*)context cancel(?:l)?ed$", message):
+                return "canceled", status
+            if re.search(r"(?:^|:\s*)(?:context deadline exceeded|i/o timeout)$", message):
+                return "timeout", status
+
+    return FAILURE_STATUSES.get(status), status
+
+
+def normalize(record: object, *, failure_tracking_since: str | None = None) -> dict | None:
     if not isinstance(record, dict):
         return None
     try:
@@ -98,6 +171,11 @@ def normalize(record: object) -> dict | None:
     # Keep the pre-migration event identity stable; timing is optional metadata.
     item["ttft_ms"] = nullable_ttft(record.get("ttft_ms"))
     item.update(event_metadata(record))
+    item["failure_reason"], item["failure_status"] = (
+        failure_metadata(record.get("fail"))
+        if item["failed"] and failure_tracking_since is not None and stamp >= failure_tracking_since
+        else (None, None)
+    )
     return item
 
 
@@ -131,6 +209,15 @@ class Store(CredentialStore):
             columns = {row[1] for row in db.execute("PRAGMA table_info(events)")}
             if "ttft_ms" not in columns:
                 db.execute("ALTER TABLE events ADD COLUMN ttft_ms REAL")
+            if "failure_reason" not in columns:
+                db.execute("ALTER TABLE events ADD COLUMN failure_reason TEXT")
+            if "failure_status" not in columns:
+                db.execute("ALTER TABLE events ADD COLUMN failure_status INTEGER")
+            # Keep the first activation time across restarts, including queued pre-activation events.
+            db.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('failure_tracking_since',?)", (now_stamp(),))
+            self.failure_tracking_since = db.execute(
+                "SELECT value FROM meta WHERE key='failure_tracking_since'"
+            ).fetchone()[0]
             self.migrate_credentials(db)
             self.migrate_event_options(db)
 
@@ -145,7 +232,10 @@ class Store(CredentialStore):
             db.close()
 
     def ingest(self, records: list) -> int:
-        items = [item for record in records if (item := normalize(record))]
+        items = [
+            item for record in records
+            if (item := normalize(record, failure_tracking_since=self.failure_tracking_since))
+        ]
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             inserted = 0
@@ -328,7 +418,8 @@ class Store(CredentialStore):
             db.execute("BEGIN")
             count = db.execute(f"SELECT COUNT(*) FROM events e WHERE {where}", args).fetchone()[0]
             rows = [dict(r) for r in db.execute(f"""SELECT e.timestamp,e.model,e.alias,e.provider,e.source,e.client,e.failed,
-              e.latency_ms,e.ttft_ms,{self.token_sql('input_tokens')} input_tokens,{self.token_sql('output_tokens')} output_tokens,
+              e.latency_ms,e.ttft_ms,e.failure_reason,e.failure_status,
+              {self.token_sql('input_tokens')} input_tokens,{self.token_sql('output_tokens')} output_tokens,
               {self.token_sql('reasoning_tokens')} reasoning_tokens,{self.token_sql('cached_tokens')} cached_tokens,
               {self.token_sql('total_tokens')} total_tokens,e.endpoint,
               e.credential_id,e.association_state,e.event_schema,e.stream,e.token_quality,

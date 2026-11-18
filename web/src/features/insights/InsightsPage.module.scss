@@ -550,8 +550,11 @@
   font-size: 13px;
   font-weight: 550;
 }
-.provider {
+.eventSource {
   display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-secondary);
   font-size: 12px;
   margin-top: 4px;
@@ -595,6 +598,21 @@
 .eventDetail dd {
   overflow-wrap: anywhere;
   font-size: 13px;
+}
+.failureDetail {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--failure-badge-bg);
+}
+.failureDetail dt,
+.failureDetail dd {
+  color: var(--failure-badge-text);
+}
+.failureStatus {
+  display: inline-block;
+  margin-inline-start: 10px;
+  font-variant-numeric: tabular-nums;
 }
 .pagination {
   display: flex;

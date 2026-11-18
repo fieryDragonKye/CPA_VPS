@@ -84,6 +84,17 @@ management-key/origin checks:
 Details stay paginated at 25; CSV retains the existing 10,000-row cap. The new
 endpoints do not expose auth indexes, evidence fingerprints or raw identifiers.
 
+## 用量分析的请求详情
+
+请求明细在模型名下显示已有的脱敏账号或来源，缺少来源时显示提供商。
+`GET events` 为失败记录返回可空的 `failure_reason` 和 `failure_status`。
+展开记录时可查看已识别的分类，包括额度不足、限流、取消、超时及部分 HTTP/2 或 TLS 传输错误。
+只有状态码可识别时，页面显示该状态码和“未记录原因”。
+
+SQLite 记录首次启用失败详情的时间。只有时间达到该边界的失败事件才提取分类，
+首次替换时仍在队列里的更早事件照常入库。原有事件标识保持兼容。
+统计库只保留固定分类和有效的状态码，失败正文、请求内容和凭据不进入这些字段。
+
 ## Collection reliability
 
 A nonblocking OS file lock prevents duplicate collectors targeting the same

@@ -32,6 +32,8 @@ export interface UsageEvent {
   source: string;
   client: string;
   failed: number;
+  failure_reason?: string | null;
+  failure_status?: number | null;
   latency_ms: number;
   ttft_ms?: number | null;
   input_tokens: number;

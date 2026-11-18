@@ -812,13 +812,16 @@ function EventRow({
   onToggle: () => void;
 }) {
   const { t } = useTranslation();
+  const source = event.source && event.source !== 'unknown' ? event.source : event.provider;
   return (
     <>
       <tr>
         <td className={styles.time}>{clock(event.timestamp)}</td>
         <td>
           <strong>{event.model}</strong>
-          <small className={styles.provider}>{event.provider}</small>
+          <small className={styles.eventSource} title={source}>
+            {source}
+          </small>
         </td>
         <td>{number(event.total_tokens)}</td>
         <td>{number(event.latency_ms / 1000)}s</td>
@@ -850,13 +853,27 @@ function EventRow({
         <tr>
           <td colSpan={8}>
             <dl className={styles.eventDetail}>
+              {!!event.failed && (event.failure_reason || event.failure_status != null) && (
+                <div className={styles.failureDetail}>
+                  <dt>{t('insights.failure.label')}</dt>
+                  <dd>
+                    {event.failure_reason
+                      ? t([`insights.failure.${event.failure_reason}`, 'insights.failure.unavailable'])
+                      : t('insights.failure.unavailable')}
+                    {event.failure_status != null && (
+                      <small className={styles.failureStatus}>
+                        {t('insights.failure.status', { code: event.failure_status })}
+                      </small>
+                    )}
+                  </dd>
+                </div>
+              )}
               {(
                 [
                   'input_tokens',
                   'output_tokens',
                   'reasoning_tokens',
                   'cached_tokens',
-                  'source',
                   'client',
                   'endpoint',
                   'alias',
