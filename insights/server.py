@@ -71,6 +71,7 @@ FAILURE_CODES = {
     "channel_upstream_timeout": "timeout",
 }
 FAILURE_STATUSES = {
+    400: "invalidRequest",
     401: "authentication",
     402: "quota",
     403: "forbidden",
@@ -102,6 +103,14 @@ def failure_metadata(value: object) -> tuple[str | None, int | None]:
                 parsed = None
             error = parsed.get("error", parsed) if isinstance(parsed, dict) else None
             if isinstance(error, dict):
+                message = error.get("message")
+                if (
+                    status == 400
+                    and error.get("type") == "invalid_request_error"
+                    and isinstance(message, str)
+                    and re.fullmatch(r"No tool call found for function call output with call_id [\w-]{1,128}\.?", message, re.ASCII)
+                ):
+                    return "toolContextMissing", status
                 for key in ("code", "type"):
                     code = error.get(key)
                     if isinstance(code, str) and len(code) <= 64:

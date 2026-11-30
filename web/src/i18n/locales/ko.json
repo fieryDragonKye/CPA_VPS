@@ -2436,6 +2436,8 @@
       "timeout": "요청 시간 초과",
       "rateLimited": "요청 빈도 제한",
       "contextLength": "컨텍스트 길이 초과",
+      "toolContextMissing": "도구 호출 컨텍스트 누락",
+      "invalidRequest": "잘못된 요청",
       "modelUnavailable": "모델 사용 불가",
       "streamTruncated": "응답 스트림 조기 종료",
       "http2Protocol": "HTTP/2 프로토콜 오류 (PROTOCOL_ERROR)",

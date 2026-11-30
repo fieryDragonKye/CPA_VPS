@@ -33,6 +33,8 @@ __pycache__/
 **/data/
 !plugin/internal/plugin/data/
 !plugin/internal/plugin/data/**
+!plugin/internal/fingerprint/data/
+!plugin/internal/fingerprint/data/**
 **/backups/
 **/screenshots/
 /deploy/vendor/

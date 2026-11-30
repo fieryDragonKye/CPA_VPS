@@ -2434,6 +2434,8 @@
       "timeout": "请求超时",
       "rateLimited": "请求限流",
       "contextLength": "超过上下文长度限制",
+      "toolContextMissing": "工具调用上下文缺失",
+      "invalidRequest": "请求参数无效",
       "modelUnavailable": "模型不可用",
       "streamTruncated": "响应流提前结束",
       "http2Protocol": "HTTP/2 协议错误（PROTOCOL_ERROR）",

@@ -2442,6 +2442,8 @@
       "timeout": "Yêu cầu hết thời gian chờ",
       "rateLimited": "Giới hạn tần suất yêu cầu",
       "contextLength": "Vượt quá độ dài ngữ cảnh",
+      "toolContextMissing": "Thiếu ngữ cảnh gọi công cụ",
+      "invalidRequest": "Yêu cầu không hợp lệ",
       "modelUnavailable": "Mô hình không khả dụng",
       "streamTruncated": "Luồng phản hồi kết thúc sớm",
       "http2Protocol": "Lỗi giao thức HTTP/2 (PROTOCOL_ERROR)",

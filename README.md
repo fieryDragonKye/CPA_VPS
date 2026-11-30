@@ -1,10 +1,10 @@
 # CPA Personal
 
-CPA v8.0.47 后端、私人管理界面（Personal.6）、统计服务、私人主题插件及手动调用 Skills。此仓库是源码与部署模板，不包含现有服务器实例或上游账号。前端保留原有版本与依赖，不随后端升级覆盖。
+CPA v8.1.8 后端、私人管理界面（Personal.6）、统计服务、私人主题插件及手动调用 Skills。此仓库是源码与部署模板，不包含现有服务器实例或上游账号。前端保留原有版本与依赖，不随后端升级覆盖。
 
 ```text
 web/       React 管理界面；默认通过同源私有网关访问统计服务
-plugin/    Codex 降智测试 0.4.4-personal.2，保留上游测试逻辑
+plugin/    Codex 降智测试 0.4.7-personal.1，包含 GPT-6.2 指纹参考和判定更新
 plugin-freetier/ FreeTier 2API 0.1.21-personal.1，私人界面与上游供应商实现
 plugin-agentrouter/ AR Continuity 0.6.1-personal.1，AR 接入、黑蓝玻璃主题与统一控件
 insights/  Python 标准库统计服务，SQLite 持久化

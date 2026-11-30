@@ -3,7 +3,7 @@
 这是供新实例使用的源码模板，不是原VPS文件镜像。不要在现有生产目录直接执行初始化。
 
 1. 用Node24/Bun1.3.14构建web，设置VERSION=v8.0.23-personal.6。
-2. 仓库根运行 `python tools/prepare-assets.py --arch amd64`（arm64主机选arm64）。工具按lock.json下载CPA v8.0.47普通插件支持包，验证官方checksums，仅提取程序；生成的vendor、assets均被Git忽略。不要选择no-plugin包。
+2. 仓库根运行 `python tools/prepare-assets.py --arch amd64`（arm64主机选arm64）。工具按lock.json下载CPA v8.1.8普通插件支持包，验证官方checksums，仅提取程序；生成的vendor、assets均被Git忽略。不要选择no-plugin包。
 3. Docker基础镜像来源固定在lock.json，不使用latest；先拉取两个对应reference。没有网络时可在可信环境核对digest后离线docker load，不修改全局网络规则绕过问题。
 4. 在Linux空目录初始化：
 
@@ -30,7 +30,7 @@ ssh -N -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCo
 
 network-owner更换后所有共享者需要一并重建；不要只替换网络锚点。CPA单容器在锚点保持时可以受控重启，但必须确认没有活跃请求。Compose的unless-stopped支持Docker启动后恢复；宿主Docker自启由服务器管理员配置。
 
-## 后端8.0.47兼容性
+## 后端与插件兼容性
 
 只为CPA设置TMPDIR=/run/cpa-plugin-tmp及96MiB上限的私有exec tmpfs，用于新版插件加载器的shadow副本。原/tmp保持noexec，其他容器不改变；该上限计入CPA内存预算，不是预先占满。不要把shadow目录放进插件扫描目录，也不要为此取消只读根文件系统。
 

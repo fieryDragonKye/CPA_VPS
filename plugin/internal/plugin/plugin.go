@@ -12,11 +12,13 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+
+	"cpa-codex-candy-eval/internal/fingerprint"
 )
 
 const (
 	pluginID      = "cpa-codex-candy-eval"
-	pluginVersion = "0.4.4-personal.2"
+	pluginVersion = "0.4.7-personal.1"
 	ABIVersion    = 1
 	// rpcSchemaVersion is the version of CPA's plugin RPC contract, not of the state file.
 	rpcSchemaVersion = 6
@@ -76,15 +78,15 @@ var fingerprintScript string
 var pelicanScript string
 
 var uiHTML = func() []byte {
-	config, _ := json.Marshal(map[string]any{"requests": fingerprintTarget, "aliases": fingerprintAliases})
-	fingerprint := strings.Replace(fingerprintScript, `/*FINGERPRINT_CONFIG*/{}`, string(config), 1)
+	config, _ := json.Marshal(map[string]any{"requests": fingerprint.ChallengeCount, "aliases": fingerprintAliases})
+	fingerprintUI := strings.Replace(fingerprintScript, `/*FINGERPRINT_CONFIG*/{}`, string(config), 1)
 	variants, _ := json.Marshal(pelicanVariants)
 	pelican := strings.Replace(pelicanScript, `/*PELICAN_VARIANTS*/[]`, string(variants), 1)
 	return []byte(strings.NewReplacer(
 		"/*APP_STYLES*/", temmlStyles+"\n"+uiThemes+"\n"+uiStyles,
 		"<!--PLUGIN_VERSION-->", pluginVersion,
 		"<!--CANDY_PROMPT-->", html.EscapeString(candyPrompt),
-		"<!--DETECTOR_LICENSE-->", "<!-- LM Fingerpoint Detector\n"+detectorLicense+"-->",
+		"<!--DETECTOR_LICENSE-->", "<!-- LM Fingerpoint Detector\n"+fingerprint.License+"-->",
 		"/*MARKDOWN_SCRIPT*/", markdownScript,
 		"/*CJK_FRIENDLY_SCRIPT*/", cjkFriendlyScript,
 		"/*TEXMATH_SCRIPT*/", texmathScript,
@@ -93,7 +95,7 @@ var uiHTML = func() []byte {
 		"/*CATALOG_SCRIPT*/", catalogScript,
 		"/*COMPONENTS_SCRIPT*/", componentsScript,
 		"/*CANDY_SCRIPT*/", candyScript,
-		"/*FINGERPRINT_SCRIPT*/", fingerprint,
+		"/*FINGERPRINT_SCRIPT*/", fingerprintUI,
 		"/*PELICAN_SCRIPT*/", pelican,
 		"/*APP_SCRIPT*/", appScript,
 	).Replace(uiTemplate))

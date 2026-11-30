@@ -1,7 +1,7 @@
 # Optional Codex transport diagnostics
 
-This patch targets CLIProxyAPI **v8.0.47**, commit
-`90c447d3a8727d115aa7552ec93ce023736ed492`.
+This patch was developed for CLIProxyAPI v8.0.47. The current build pins
+**v8.1.8**, commit `dbe641f286a489ecb39e3c041c554371e6add864`.
 It preserves the upstream license in `licenses/CPA-LICENSE`.
 
 The patch and its regression tests trace proxy dial, TLS, negotiated protocol,
@@ -20,9 +20,9 @@ Bookworm runtime, use a compatible glibc build environment, such as Ubuntu 22.04
 The commands below do not install or deploy the resulting binary:
 
 ```sh
-git clone --branch v8.0.47 --depth 1 https://github.com/router-for-me/CLIProxyAPI.git cpa-trace-build
+git clone --branch v8.1.8 --depth 1 https://github.com/router-for-me/CLIProxyAPI.git cpa-trace-build
 cd cpa-trace-build
-test "$(git rev-parse HEAD)" = "90c447d3a8727d115aa7552ec93ce023736ed492"
+test "$(git rev-parse HEAD)" = "dbe641f286a489ecb39e3c041c554371e6add864"
 git apply --check /absolute/path/to/0001-metadata-trace.patch
 git apply /absolute/path/to/0001-metadata-trace.patch
 go test ./internal/logging

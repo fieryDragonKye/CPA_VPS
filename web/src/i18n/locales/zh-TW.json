@@ -2462,6 +2462,8 @@
       "timeout": "請求逾時",
       "rateLimited": "請求受到頻率限制",
       "contextLength": "超過上下文長度限制",
+      "toolContextMissing": "缺少工具呼叫上下文",
+      "invalidRequest": "請求參數無效",
       "modelUnavailable": "模型無法使用",
       "streamTruncated": "回應串流提早結束",
       "http2Protocol": "HTTP/2 協定錯誤（PROTOCOL_ERROR）",

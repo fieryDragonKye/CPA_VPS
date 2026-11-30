@@ -2436,6 +2436,8 @@
       "timeout": "Request timed out",
       "rateLimited": "Provider rate limit",
       "contextLength": "Context length exceeded",
+      "toolContextMissing": "Missing tool call context",
+      "invalidRequest": "Invalid request",
       "modelUnavailable": "Model unavailable",
       "streamTruncated": "Response stream ended early",
       "http2Protocol": "HTTP/2 protocol error (PROTOCOL_ERROR)",

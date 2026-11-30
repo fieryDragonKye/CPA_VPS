@@ -81,6 +81,8 @@ class StoreTests(unittest.TestCase):
 
     def test_failure_metadata_is_classified_without_persisting_body_or_changing_identity(self):
         payloads = [
+            ({"status_code": 400, "body": '{"error":{"type":"invalid_request_error","message":"No tool call found for function call output with call_id call_private-fixture."}}'}, "toolContextMissing", 400),
+            ({"status_code": 400, "body": '{"error":{"type":"invalid_request_error","message":"private-fixture"}}'}, "invalidRequest", 400),
             ({"status_code": 500, "body": 'Post "https://example.test/?token=private-fixture": stream error: stream ID 1; PROTOCOL_ERROR; received from peer'}, "http2Protocol", 500),
             ({"status_code": 500, "body": "utls: TLS handshake: EOF"}, "tlsEof", 500),
             ({"status_code": 429, "body": '{"error":{"code":"insufficient_quota","message":"private-fixture"}}'}, "quota", 429),
