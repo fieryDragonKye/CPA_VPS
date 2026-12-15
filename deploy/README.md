@@ -1,5 +1,7 @@
 # Linux 私有部署模板
 
+默认使用 SSH 隧道。需要公网访问时，先阅读[网络架构](../docs/NETWORK_ARCHITECTURE.md)和[HTTPS 部署步骤](../docs/HTTPS_DEPLOYMENT.md)。
+
 迁移已启用 API Key 凭证绑定的实例时，先阅读[生产版本与迁移检查](../docs/MIGRATION.md)。默认下载的官方程序不含本仓库的权限补丁。
 
 这是供新实例使用的源码模板，不是原VPS文件镜像。不要在现有生产目录直接执行初始化。

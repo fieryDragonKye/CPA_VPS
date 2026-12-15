@@ -1,0 +1,65 @@
+{
+	admin off
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>uri delete
+			}
+		}
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+cpa.example.org {
+	redir / /management.html 302
+
+	# The public browser is same-origin. Keep the companion policy for all other origins.
+	@publicInsightsOrigin {
+		path /v8/management/extensions/insights/*
+		header Origin https://cpa.example.org
+	}
+	request_header @publicInsightsOrigin -Origin
+
+	@management path /v0/management /v0/management/* /v8/management /v8/management/*
+	handle @management {
+		forward_auth 127.0.0.1:18320 {
+			# Keep query parameters on the original upstream request only.
+			uri /verify?
+			transport http {
+				dial_timeout 1s
+				response_header_timeout 5s
+				max_conns_per_host 16
+			}
+		}
+		reverse_proxy 127.0.0.1:18318
+	}
+
+	@pluginResources {
+		method GET HEAD
+		path /v0/resource/plugins/cpa-codex-candy-eval /v0/resource/plugins/cpa-codex-candy-eval/* /v0/resource/plugins/freetier2api /v0/resource/plugins/freetier2api/* /v0/resource/plugins/cpa-agentrouter-continuity/*
+	}
+	handle @pluginResources {
+		reverse_proxy 127.0.0.1:18318
+	}
+
+	@dashboard {
+		method GET HEAD
+		path /management.html
+	}
+	handle @dashboard {
+		reverse_proxy 127.0.0.1:18318
+	}
+
+	@api path /v1/models /v1/responses
+	handle @api {
+		reverse_proxy 127.0.0.1:18318
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}
