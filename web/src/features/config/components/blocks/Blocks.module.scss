@@ -197,6 +197,7 @@
 
 .apiKeyMeta {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 12px;
   min-width: 0;

@@ -101,8 +101,11 @@ export function ApiKeysField({ values, disabled, onChange }: SharedFieldProps) {
       <SettingCell fieldId="apiKeys">
         <ApiKeysCardEditor
           value={values.apiKeysText}
+          scopes={values.apiKeyCredentialScopes}
           disabled={disabled}
-          onChange={(apiKeysText) => onChange({ apiKeysText })}
+          onChange={(apiKeysText, apiKeyCredentialScopes) =>
+            onChange({ apiKeysText, apiKeyCredentialScopes })
+          }
         />
       </SettingCell>
     </SettingList>

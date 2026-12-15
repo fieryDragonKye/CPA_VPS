@@ -1,21 +1,31 @@
-import { memo, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { IconShield } from '@/components/ui/icons';
+import { apiClient } from '@/services/api/client';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { apiKeyNameFingerprint, readApiKeyNames, saveApiKeyName } from '../../apiKeyNames';
+import { apiKeyScopeID } from '../../apiKeyCredentialScopes';
 import { copyToClipboard } from '@/utils/clipboard';
 import { makeClientId } from '@/types/visualConfig';
 import { generateSecureApiKey } from '@/utils/apiKey';
 import { maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
 import { ApiKeyStrengthMeter } from './ApiKeyStrengthMeter';
+import {
+  CredentialScopePicker,
+  type CredentialScopeCatalog,
+  type CredentialScopeOption,
+} from './CredentialScopePicker';
+import scopeStyles from './CredentialScopePicker.module.scss';
 import styles from './Blocks.module.scss';
 
 interface ApiKeysCardEditorProps {
   value: string;
+  scopes: Record<string, string[]>;
   disabled?: boolean;
-  onChange: (nextValue: string) => void;
+  onChange: (nextValue: string, nextScopes: Record<string, string[]>) => void;
 }
 
 export const ApiKeysCardEditor = memo(function ApiKeysCardEditor(props: ApiKeysCardEditorProps) {
@@ -25,6 +35,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor(props: ApiKeysC
 
 function ScopedApiKeysCardEditor({
   value,
+  scopes,
   disabled,
   onChange,
   apiBase,
@@ -45,6 +56,7 @@ function ScopedApiKeysCardEditor({
     () => apiKeys.map((key) => apiKeyNameFingerprint(apiBase, key)),
     [apiBase, apiKeys]
   );
+  const scopeIDs = useMemo(() => apiKeys.map(apiKeyScopeID), [apiKeys]);
   const [apiKeyIds, setApiKeyIds] = useState(() => apiKeys.map(() => makeClientId()));
   const renderApiKeyIds = useMemo(() => {
     if (apiKeyIds.length === apiKeys.length) return apiKeyIds;
@@ -64,8 +76,43 @@ function ScopedApiKeysCardEditor({
   const [editingApiKeyId, setEditingApiKeyId] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
   const [formError, setFormError] = useState('');
+  const [restricted, setRestricted] = useState(false);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [catalog, setCatalog] = useState<CredentialScopeCatalog>({ status: 'loading' });
+  const [catalogRevision, setCatalogRevision] = useState(0);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const controller = new AbortController();
+    void apiClient
+      .get<{ credentials: CredentialScopeOption[] }>('/access/credential-scope-options', {
+        signal: controller.signal,
+      })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setCatalog(
+          Array.isArray(data?.credentials)
+            ? { status: 'ready', credentials: data.credentials }
+            : { status: 'error' }
+        );
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const missing =
+          typeof error === 'object' && error !== null && 'status' in error && error.status === 404;
+        setCatalog({ status: missing ? 'unsupported' : 'error' });
+      });
+    return () => controller.abort();
+  }, [modalOpen, catalogRevision]);
+
+  const prepareScope = (previousScope?: string[]) => {
+    setRestricted(previousScope !== undefined);
+    setSelection(previousScope ?? []);
+    setCatalog({ status: 'loading' });
+  };
 
   const openAddModal = () => {
+    prepareScope();
     setNameValue('');
     setEditingApiKeyId(null);
     setInputValue('');
@@ -75,6 +122,8 @@ function ScopedApiKeysCardEditor({
 
   const openEditModal = (apiKeyId: string) => {
     const editingIndex = renderApiKeyIds.findIndex((id) => id === apiKeyId);
+    if (editingIndex < 0) return;
+    prepareScope(scopes[scopeIDs[editingIndex]]);
     const latestNames = readApiKeyNames(apiBase);
     setNames(latestNames);
     setNameValue(latestNames[nameFingerprints[editingIndex]] ?? '');
@@ -91,15 +140,14 @@ function ScopedApiKeysCardEditor({
     setFormError('');
   };
 
-  const updateApiKeys = (nextKeys: string[]) => {
-    onChange(nextKeys.join('\n'));
-  };
-
   const handleDelete = (apiKeyId: string) => {
     const index = renderApiKeyIds.findIndex((id) => id === apiKeyId);
     if (index < 0) return;
     setApiKeyIds(renderApiKeyIds.filter((id) => id !== apiKeyId));
-    updateApiKeys(apiKeys.filter((_, i) => i !== index));
+    const nextKeys = apiKeys.filter((_, i) => i !== index);
+    const nextScopes = { ...scopes };
+    if (!nextKeys.includes(apiKeys[index])) delete nextScopes[scopeIDs[index]];
+    onChange(nextKeys.join('\n'), nextScopes);
   };
 
   const handleSave = () => {
@@ -116,6 +164,12 @@ function ScopedApiKeysCardEditor({
     const editingIndex = editingApiKeyId
       ? renderApiKeyIds.findIndex((id) => id === editingApiKeyId)
       : -1;
+    if (editingApiKeyId !== null && editingIndex < 0) return;
+    if (trimmed !== apiKeys[editingIndex] && apiKeys.includes(trimmed)) {
+      setFormError(t('config_management.visual.api_keys.scope.duplicate_key'));
+      return;
+    }
+    if (restricted && selection.length === 0) return;
     const nextKeys =
       editingApiKeyId === null
         ? [...apiKeys, trimmed]
@@ -129,7 +183,15 @@ function ScopedApiKeysCardEditor({
     if (editingApiKeyId === null) {
       setApiKeyIds([...renderApiKeyIds, makeClientId()]);
     }
-    if (nextKeys.join('\n') !== apiKeys.join('\n')) updateApiKeys(nextKeys);
+    const nextScopes = { ...scopes };
+    const previousKey = apiKeys[editingIndex];
+    const nextID = apiKeyScopeID(trimmed);
+    if (previousKey && previousKey !== trimmed && !nextKeys.includes(previousKey)) {
+      delete nextScopes[scopeIDs[editingIndex]];
+    }
+    if (restricted) nextScopes[nextID] = selection;
+    else delete nextScopes[nextID];
+    onChange(nextKeys.join('\n'), nextScopes);
     closeModal();
   };
 
@@ -155,7 +217,7 @@ function ScopedApiKeysCardEditor({
           </span>
           <span className={styles.apiKeysHint}>{t('config_management.visual.api_keys.hint')}</span>
         </div>
-        <Button size="sm" onClick={openAddModal} disabled={disabled}>
+        <Button size="sm" className={scopeStyles.action} onClick={openAddModal} disabled={disabled}>
           {t('config_management.visual.api_keys.add')}
         </Button>
       </div>
@@ -173,6 +235,14 @@ function ScopedApiKeysCardEditor({
                     t('config_management.visual.api_keys.input_label')}
                 </span>
                 <span className={styles.apiKeyValue}>{maskApiKey(String(key || ''))}</span>
+                {scopes[scopeIDs[index]] !== undefined && (
+                  <span className={scopeStyles.count}>
+                    <IconShield size={13} aria-hidden="true" />
+                    {t('config_management.visual.api_keys.scope.bound_count', {
+                      count: scopes[scopeIDs[index]].length,
+                    })}
+                  </span>
+                )}
               </span>
               <span className={styles.apiKeyActions}>
                 <Button
@@ -208,6 +278,8 @@ function ScopedApiKeysCardEditor({
 
       <Modal
         open={modalOpen}
+        width={600}
+        className={scopeStyles.dialog}
         onClose={closeModal}
         title={
           editingApiKeyId !== null
@@ -219,7 +291,11 @@ function ScopedApiKeysCardEditor({
             <Button variant="secondary" onClick={closeModal} disabled={disabled}>
               {t('config_management.visual.common.cancel')}
             </Button>
-            <Button onClick={handleSave} disabled={disabled}>
+            <Button
+              className={scopeStyles.action}
+              onClick={handleSave}
+              disabled={disabled || (restricted && selection.length === 0)}
+            >
               {editingApiKeyId !== null
                 ? t('config_management.visual.common.update')
                 : t('config_management.visual.common.add')}
@@ -277,6 +353,18 @@ function ScopedApiKeysCardEditor({
             </div>
           )}
         </div>
+        <CredentialScopePicker
+          catalog={catalog}
+          restricted={restricted}
+          selected={selection}
+          onModeChange={setRestricted}
+          onSelectionChange={setSelection}
+          onRetry={() => {
+            setCatalog({ status: 'loading' });
+            setCatalogRevision((revision) => revision + 1);
+          }}
+          disabled={disabled}
+        />
       </Modal>
     </div>
   );

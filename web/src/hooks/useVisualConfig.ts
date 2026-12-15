@@ -17,7 +17,15 @@ import type {
   PayloadParamValidationErrorCode,
 } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
-import { assertConfigListsUnchanged, ConfigDraftConflictError } from '@/services/api/configPatch';
+import {
+  assertAccessKeysUnchanged,
+  assertConfigListsUnchanged,
+  ConfigDraftConflictError,
+} from '@/services/api/configPatch';
+import {
+  API_KEY_SCOPE_FIELD,
+  readApiKeyCredentialScopes,
+} from '@/features/config/apiKeyCredentialScopes';
 import {
   ADDITION_FIELDS,
   ICE_KEY,
@@ -1199,6 +1207,13 @@ function getNextDirtyFields(
     }
   });
   ADDITION_FIELDS.forEach(({ key }) => updateScalarDirty(key));
+  if (Object.prototype.hasOwnProperty.call(patch, 'apiKeyCredentialScopes')) {
+    updateDirty(
+      'apiKeyCredentialScopes',
+      JSON.stringify(nextValues.apiKeyCredentialScopes) ===
+        JSON.stringify(baselineValues.apiKeyCredentialScopes)
+    );
+  }
   if (Object.prototype.hasOwnProperty.call(patch, ICE_KEY)) {
     updateDirty(
       ICE_KEY,
@@ -1455,6 +1470,7 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
 
     authDir: typeof v8Oauth?.['auth-dir'] === 'string' ? v8Oauth?.['auth-dir'] : '',
     apiKeysText: parseApiKeysText(asRecord(parsed.access)?.['api-keys']),
+    apiKeyCredentialScopes: readApiKeyCredentialScopes(asRecord(parsed.access)?.[API_KEY_SCOPE_FIELD]),
     pluginsEnabled: Boolean(plugins?.enabled),
     pluginStoreSources: parseStringList(plugins?.['store-sources']),
     pluginStoreAuth: parsePluginStoreAuthRules(plugins?.['store-auth']),
@@ -1726,6 +1742,12 @@ export function useVisualConfig() {
         }
 
         if (dirtyFields.has('authDir')) setStringInDoc(doc, ['oauth', 'auth-dir'], values.authDir);
+        if (
+          target === 'server' &&
+          (dirtyFields.has('apiKeysText') || dirtyFields.has('apiKeyCredentialScopes'))
+        ) {
+          assertAccessKeysUnchanged(rebasedPayload?.serverYaml ?? baselineYaml, currentYaml);
+        }
         if (dirtyFields.has('apiKeysText')) {
           const apiKeys = values.apiKeysText
             .split('\n')
@@ -1735,6 +1757,15 @@ export function useVisualConfig() {
             doc.setIn(['access', 'api-keys'], apiKeys);
           } else if (docHas(doc, ['access', 'api-keys'])) {
             doc.deleteIn(['access', 'api-keys']);
+          }
+        }
+        if (dirtyFields.has('apiKeyCredentialScopes')) {
+          const path = ['access', API_KEY_SCOPE_FIELD];
+          if (Object.keys(values.apiKeyCredentialScopes).length) {
+            ensureMapInDoc(doc, ['access']);
+            doc.setIn(path, doc.createNode(values.apiKeyCredentialScopes));
+          } else if (docHas(doc, path)) {
+            deletePathInDoc(doc, path);
           }
         }
 

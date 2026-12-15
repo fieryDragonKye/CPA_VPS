@@ -1361,6 +1361,25 @@
         "name_label": "Tên / mô tả (tùy chọn)",
         "name_placeholder": "Ví dụ: Laptop của Alice",
         "name_hint": "Được lưu ngay trong trình duyệt này, riêng cho từng máy chủ. Không bao gồm trong cấu hình máy chủ. Xóa trường này để xóa tên.",
+        "scope": {
+          "title": "Phạm vi thông tin xác thực",
+          "all": "Tất cả thông tin khả dụng",
+          "selected_only": "Chỉ mục đã chọn",
+          "hint": "Khi giới hạn phạm vi, yêu cầu và lần thử lại chỉ dùng mục đã chọn.",
+          "search": "Tìm tài khoản, nhà cung cấp hoặc thông tin xác thực",
+          "selected_count": "Đã chọn {{count}}",
+          "bound_count": "Đã liên kết {{count}}",
+          "disabled": "Đã tắt",
+          "missing": "Thiếu thông tin xác thực",
+          "required": "Chọn ít nhất một mục.",
+          "no_matches": "Không tìm thấy kết quả phù hợp.",
+          "empty": "Chưa cấu hình thông tin xác thực phù hợp.",
+          "loading": "Đang tải thông tin xác thực…",
+          "unsupported": "Máy chủ này chưa hỗ trợ giới hạn thông tin xác thực.",
+          "error": "Không thể tải thông tin xác thực.",
+          "retry": "Thử lại",
+          "duplicate_key": "Khóa API này đã tồn tại."
+        },
         "name_save_error": "Không thể lưu tên vào bộ lưu trữ trình duyệt. Vui lòng kiểm tra cài đặt lưu trữ của trình duyệt."
       },
       "payload_rules": {

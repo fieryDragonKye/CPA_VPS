@@ -1,5 +1,5 @@
 // 两阶段保存：预览前读取 → 确认时再读取；服务端变化则重新预览。
-// 可视化仅提交 v8 字段差异，源码保留整份 YAML 保存。
+// 可视化提交 v8 字段差异。绑定与密钥一起变更时使用一次带版本校验的 YAML 保存。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parse as parseYaml, parseDocument } from 'yaml';
@@ -12,6 +12,7 @@ import {
   buildConfigPatch,
   ConfigDraftConflictError,
   hasConfigPatchChanges,
+  hasCredentialScopeChanges,
   rebaseConfigDraft,
   type ConfigPatchPlan,
 } from '@/services/api/configPatch';
@@ -186,6 +187,7 @@ export function useConfigDocument({
     const operation = beginOperation();
     if (previewRevision.current !== operation.revision) return;
     let writeAttempted = false;
+    let savingFieldPatch = false;
     setSaving(true);
     try {
       const { content: latestServerYaml, etag } = await configFileApi.fetchConfigSnapshot();
@@ -221,8 +223,13 @@ export function useConfigDocument({
       const trustedProxiesChanged = hasTrustedProxiesChange(latestServerYaml, mergedYaml);
 
       if (previewMode === 'visual' && !previewPlan) return;
+      savingFieldPatch = Boolean(
+        previewMode === 'visual' &&
+          previewPlan &&
+          !hasCredentialScopeChanges(latestServerYaml, mergedYaml)
+      );
       writeAttempted = true;
-      if (previewMode === 'visual' && previewPlan) {
+      if (savingFieldPatch && previewPlan) {
         await applyConfigPatch(previewPlan, operation.revision, etag);
       } else {
         await configFileApi.saveConfigYaml(mergedYaml, etag);
@@ -278,7 +285,7 @@ export function useConfigDocument({
           : err instanceof Error
             ? err.message
             : '';
-      if (writeAttempted && previewMode === 'visual') {
+      if (writeAttempted && savingFieldPatch) {
         // v8 field mutations are not a transaction. Never roll back with a full document.
         // Re-read immediately so changing an already-applied value back remains a dirty edit.
         setDiffModalOpen(false);

@@ -1,4 +1,5 @@
 import { isMap as isYamlMap, parseDocument } from 'yaml';
+import { API_KEY_SCOPE_FIELD } from '@/features/config/apiKeyCredentialScopes';
 import { apiClient } from './client';
 import { writeConfigChange } from './configVersion';
 
@@ -135,6 +136,26 @@ export class ConfigDraftConflictError extends Error {
     super(`Configuration list changed concurrently: ${path.join('.')}`);
     this.name = 'ConfigDraftConflictError';
   }
+}
+
+function readAccessKeyFields(yaml: string) {
+  const access = parseConfig(yaml).access;
+  return isMap(access) ? access : {};
+}
+
+export function assertAccessKeysUnchanged(beforeYaml: string, latestYaml: string): void {
+  const before = readAccessKeyFields(beforeYaml);
+  const latest = readAccessKeyFields(latestYaml);
+  for (const field of ['api-keys', API_KEY_SCOPE_FIELD]) {
+    if (!equal(before[field], latest[field])) throw new ConfigDraftConflictError(['access', field]);
+  }
+}
+
+export function hasCredentialScopeChanges(beforeYaml: string, draftYaml: string): boolean {
+  return !equal(
+    readAccessKeyFields(beforeYaml)[API_KEY_SCOPE_FIELD],
+    readAccessKeyFields(draftYaml)[API_KEY_SCOPE_FIELD]
+  );
 }
 
 /** Lists have no stable backend IDs: refuse an ambiguous three-way replacement. */
