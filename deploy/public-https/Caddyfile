@@ -29,6 +29,7 @@ cpa.example.org {
 		forward_auth 127.0.0.1:18320 {
 			# Keep query parameters on the original upstream request only.
 			uri /verify?
+			header_up X-CPA-Peer {http.request.remote.host}
 			transport http {
 				dial_timeout 1s
 				response_header_timeout 5s
@@ -56,6 +57,14 @@ cpa.example.org {
 
 	@api path /v1/models /v1/responses
 	handle @api {
+		forward_auth 127.0.0.1:18320 {
+			uri /check-api?
+			header_up X-CPA-Peer {http.request.remote.host}
+			transport http {
+				dial_timeout 1s
+				response_header_timeout 5s
+			}
+		}
 		reverse_proxy 127.0.0.1:18318
 	}
 

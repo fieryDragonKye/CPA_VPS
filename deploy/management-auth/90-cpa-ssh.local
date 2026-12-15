@@ -1,0 +1,22 @@
+[sshd]
+enabled = true
+ignoreregex = \bFailed password for\s
+maxretry = 2
+findtime = 10m
+bantime = 10m
+bantime.increment = true
+bantime.multipliers = 1 2 4 8 16 32 64 128 144
+bantime.maxtime = 1d
+
+[sshd-password]
+enabled = true
+backend = systemd
+filter = sshd-password
+port = 22
+protocol = tcp
+banaction = nftables[type=multiport]
+usedns = no
+findtime = 10m
+maxretry = 3
+bantime = -1
+bantime.increment = false

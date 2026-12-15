@@ -1,0 +1,14 @@
+# Debian 13, systemd journal, nftables. Install as the ONLY SSH profile.
+[sshd]
+enabled = true
+backend = systemd
+port = 22
+protocol = tcp
+banaction = nftables[type=multiport]
+usedns = no
+maxretry = 5
+findtime = 10m
+bantime = 10m
+bantime.increment = true
+bantime.multipliers = 1 2 4 8 16 32 64 128 144
+bantime.maxtime = 1d

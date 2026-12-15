@@ -1,5 +1,7 @@
 # Linux 私有部署模板
 
+首次部署或复用到其他网站时，请先阅读[通用服务器防护与验收](../docs/SECURITY_BASELINE.md)。SSH 提供临时和永久两种策略，只选一种。
+
 默认使用 SSH 隧道。需要公网访问时，先阅读[网络架构](../docs/NETWORK_ARCHITECTURE.md)和[HTTPS 部署步骤](../docs/HTTPS_DEPLOYMENT.md)。
 
 迁移已启用 API Key 凭证绑定的实例时，先阅读[生产版本与迁移检查](../docs/MIGRATION.md)。默认下载的官方程序不含本仓库的权限补丁。
