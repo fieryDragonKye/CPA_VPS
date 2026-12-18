@@ -36,6 +36,9 @@ __pycache__/
 !plugin/internal/fingerprint/data/
 !plugin/internal/fingerprint/data/**
 **/backups/
+/deploy/public-https/runtime-config/
+**/summary.next
+/deploy/ops/*.jsonl
 **/screenshots/
 /deploy/vendor/
 /deploy/assets/

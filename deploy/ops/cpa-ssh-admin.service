@@ -1,0 +1,21 @@
+[Unit]
+Description=CPA SSH ban administration
+Requires=cpa-ssh-admin.socket
+After=fail2ban.service
+
+[Service]
+ExecStart=/usr/bin/python3 -IB /opt/cpa-personal/operations/ssh_admin.py
+StateDirectory=cpa-ssh-admin
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/srv -/var/lib/cpa-security -/var/lib/private
+MemoryMax=64M
+TasksMax=8
+CPUQuota=30%

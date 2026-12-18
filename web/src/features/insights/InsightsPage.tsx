@@ -40,6 +40,15 @@ export function InsightsPage() {
   const serverVersion = useAuthStore((state) => state.serverVersion);
   const api = useMemo(() => insightsApi(apiBase), [apiBase]);
   const [query, setQuery] = useState(initialQuery);
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const history = ['90d', '180d', '365d', 'custom'].includes(query.range);
+  const trendLabel = (value: string) => (history ? value.slice(0, 10) : clock(value));
+  const startDate = new Date(from + 'T00:00:00');
+  const endDate = new Date(until + 'T00:00:00');
+  endDate.setDate(endDate.getDate() + 1);
+  const span = endDate.getTime() - startDate.getTime();
+  const valid = span > 0 && span <= 367 * 86400000;
   const [tab, setTab] = useState<'overview' | 'events' | 'pricing'>('overview');
   const [summary, setSummary] = useState<UsageSummary | null>(null);
   const [status, setStatus] = useState<KeeperStatus | null>(null);
@@ -98,7 +107,7 @@ export function InsightsPage() {
 
   useEffect(() => {
     void refresh();
-    const timer = autoRefresh
+    const timer = autoRefresh && !history
       ? window.setInterval(() => {
           if (document.visibilityState === 'visible') void refresh();
         }, 15000)
@@ -107,7 +116,7 @@ export function InsightsPage() {
       sequence.current += 1;
       window.clearInterval(timer);
     };
-  }, [refresh, autoRefresh]);
+  }, [refresh, autoRefresh, history]);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,7 +242,8 @@ export function InsightsPage() {
           <label className={styles.autoRefresh}>
             <input
               type="checkbox"
-              checked={autoRefresh}
+              checked={autoRefresh && !history}
+              disabled={history}
               onChange={(event) => setAutoRefresh(event.target.checked)}
             />
             {t('insights.auto')}
@@ -246,9 +256,10 @@ export function InsightsPage() {
           >
             {t('insights.refresh')}
           </Button>
-          <Button onClick={() => void exportCsv()} disabled={!summary?.requests}>
+          <Button onClick={() => void exportCsv()} disabled={busy || !summary?.requests || summary.requests > 10000}>
             {t('insights.export')}
           </Button>
+          {(summary?.requests ?? 0) > 10000 && <span>{t('insights.csvLimit')}</span>}
         </div>
       </header>
 
@@ -274,18 +285,40 @@ export function InsightsPage() {
 
       <section className={styles.filters} aria-label={t('insights.filters')}>
         <div className={styles.range} role="group" aria-label={t('insights.timeRange')}>
-          {['1h', '5h', '24h', '7d', '30d'].map((range) => (
+          {['1h', '5h', '24h', '7d', '30d', '90d', '180d', '365d'].map((range) => (
             <button
               key={range}
               type="button"
               aria-pressed={query.range === range}
-              onClick={() => filter('range', range)}
+              onClick={() => {
+                setQuery({ ...query, range, start: undefined, end: undefined, page: 1 });
+                setExpanded(null);
+              }}
             >
               <span className={styles.rangeLong}>{t(`insights.range.${range}`)}</span>
               <span className={styles.rangeShort}>{t(`insights.shortRange.${range}`)}</span>
             </button>
           ))}
         </div>
+        <details className={styles.history}>
+          <summary>
+            {t('insights.customDates')}
+            {query.range === 'custom' && query.start && query.end &&
+              ` · ${new Date(query.start).toLocaleDateString()} – ${new Date(Date.parse(query.end) - 1).toLocaleDateString()}`}
+            {summary?.first_record && ` · ${t('insights.earliest')} ${clock(summary.first_record)}`}
+          </summary>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (!valid) return;
+            setExpanded(null);
+            setQuery({ ...query, range: 'custom', start: startDate.toISOString(), end: endDate.toISOString(), page: 1 });
+          }}>
+            <label>{t('insights.fromDate')}<input required type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label>{t('insights.toDate')}<input required type="date" value={until} min={from} onChange={(e) => setUntil(e.target.value)} /></label>
+            <Button type="submit" disabled={!valid || busy}>{t('insights.applyDates')}</Button>
+            <span>{t('insights.dateHint')}</span>
+          </form>
+        </details>
         <div className={styles.filterFields}>
           {(['model', 'provider', 'source', 'client'] as const).map((field) => (
             <label key={field}>
@@ -403,7 +436,7 @@ export function InsightsPage() {
                   <span className={styles.eyebrow}>ACTIVITY</span>
                   <h2>{t('insights.trend')}</h2>
                 </div>
-                <span className={styles.subtle}>{t('insights.hourly')}</span>
+                <span className={styles.subtle}>{t(history ? 'insights.dailyUtc' : 'insights.hourly')}</span>
               </div>
               {trend.length ? (
                 <>
@@ -416,7 +449,7 @@ export function InsightsPage() {
                       <div
                         className={styles.barColumn}
                         key={point.timestamp}
-                        title={`${clock(point.timestamp)} · ${point.requests} ${t('insights.requests')} · ${point.failures} ${t('insights.failed')}`}
+                        title={`${trendLabel(point.timestamp)} · ${point.requests} ${t('insights.requests')} · ${point.failures} ${t('insights.failed')}`}
                       >
                         <div
                           className={styles.bar}
@@ -432,8 +465,8 @@ export function InsightsPage() {
                     ))}
                   </div>
                   <div className={styles.axis}>
-                    <span>{clock(trend[0].timestamp)}</span>
-                    <span>{clock(trend[trend.length - 1]?.timestamp ?? null)}</span>
+                    <span>{trendLabel(trend[0].timestamp)}</span>
+                    <span>{trendLabel(trend[trend.length - 1].timestamp)}</span>
                   </div>
                 </>
               ) : (

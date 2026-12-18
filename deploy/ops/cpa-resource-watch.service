@@ -1,0 +1,26 @@
+[Unit]
+Description=Measure CPA resources and reclaim closed stale request files
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/cpa-personal/operations/resource_watch.py
+StateDirectory=cpa-resource-watch
+StateDirectoryMode=0700
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+MemoryHigh=64M
+MemoryMax=96M
+CPUQuota=20%
+TimeoutStartSec=55
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/srv/cpa-personal-ssh/config/logs -/srv/cpa-personal-ssh/logs
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+Environment=DOCKER_HOST=unix:///var/run/docker.sock

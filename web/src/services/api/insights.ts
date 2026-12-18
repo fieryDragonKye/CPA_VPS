@@ -2,6 +2,8 @@ import { apiClient } from './client';
 
 export type UsageQuery = {
   range: string;
+  start?: string;
+  end?: string;
   model: string;
   provider: string;
   source: string;
@@ -17,8 +19,9 @@ export interface KeeperStatus {
   state: string;
   last_collected: string | null;
   last_error: string | null;
-  retention_days: number;
-  record_limit: number;
+  retention_days: number | null;
+  record_limit: number | null;
+  budget_bytes?: number;
   last_poll?: string | null;
   metadata_error?: string | null;
   pending_count?: number;
@@ -144,6 +147,48 @@ export function insightsBase(apiBase: string): string {
   return url.toString();
 }
 
+export interface SecurityEvent {
+  kind: string;
+  ts: number;
+  hits: number;
+  source: string;
+  retry: number | null;
+}
+
+export interface SecuritySnapshot {
+  version: 1;
+  generated: number;
+  served: number;
+  collector: boolean;
+  ssh?: Record<string, number | null>;
+  events: {
+    first: number | null;
+    invalid: number;
+    mismatch: number;
+    limits: number;
+    blocked: number;
+    errors: number;
+    matches?: number;
+    missing?: number;
+    history?: {
+      access: SecurityEvent[];
+      anomalies: SecurityEvent[];
+      limits: SecurityEvent[];
+      api: SecurityEvent[];
+      truncated: boolean;
+    };
+  } | null;
+  resources: {
+    ts: number;
+    swap: number;
+    free: number;
+    alerts: number;
+    warnings: string[];
+    services: Record<string, boolean | null>;
+    points: [number, number | null, number, number][];
+  } | null;
+}
+
 export function insightsApi(apiBase: string) {
   const base = insightsBase(apiBase);
   const acceptedByCompanion = () => true;
@@ -165,6 +210,7 @@ export function insightsApi(apiBase: string) {
     return response.data as T;
   }
   return {
+    security: (signal?: AbortSignal) => read<SecuritySnapshot>('security', undefined, signal),
     status: (signal?: AbortSignal) => read<KeeperStatus>('status', undefined, signal),
     summary: (params: UsageQuery, signal?: AbortSignal) =>
       read<UsageSummary>('summary', params, signal),

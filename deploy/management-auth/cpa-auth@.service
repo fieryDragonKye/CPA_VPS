@@ -1,13 +1,15 @@
 [Unit]
-Description=CPA public gateway management credential check
-After=network.target
-StartLimitBurst=5
+Description=CPA isolated authentication worker %i
+Requires=cpa-auth@%i.socket
+After=cpa-auth@%i.socket
+StartLimitBurst=8
 StartLimitIntervalSec=60
 
 [Service]
-ExecStart=/usr/bin/setpriv --reuid=10001 --regid=10001 --clear-groups /usr/bin/python3 -B /srv/cpa-public-https/management_auth.py
-Restart=on-failure
-RestartSec=3
+ExecStart=/usr/bin/setpriv --reuid=10001 --regid=10001 --clear-groups /usr/bin/python3 -IB /srv/cpa-public-https/auth_worker.py %i
+Restart=always
+RestartSec=500ms
+TimeoutStopSec=5s
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID
 PrivateTmp=yes
@@ -19,8 +21,10 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_INET AF_UNIX
-TasksMax=48
-MemoryMax=96M
+TasksMax=32
+MemoryHigh=48M
+MemoryMax=64M
+LimitCORE=0
 UMask=0077
 
 [Install]

@@ -193,6 +193,23 @@ PRICE_PRESET = json.loads(
 )
 
 
+USAGE_BUDGET = 2 * 1024**3
+SECURITY_SUMMARY = Path("/run/cpa-overview/summary.json")
+
+
+def period(query):
+    key = query.get("range")
+    if key == "custom":
+        start, end = (datetime.fromisoformat(query.get(k, "")) for k in ("start", "end"))
+        if not start.tzinfo or not end.tzinfo or not 0 < (end-start).total_seconds() <= 367*86400:
+            raise ValueError("invalid interval")
+        return tuple(t.astimezone(timezone.utc).isoformat(timespec="milliseconds") for t in (start, end))
+    hours = {"1h": 1, "5h": 5, "24h": 24, "7d": 168, "30d": 720,
+             "90d": 2160, "180d": 4320, "365d": 8760}.get(key, 24)
+    start = datetime.fromtimestamp(time.time() - hours * 3600, timezone.utc)
+    return start.isoformat(timespec="milliseconds"), None
+
+
 class Store(CredentialStore):
     def __init__(self, path: Path):
         self.path = path.resolve()
@@ -287,9 +304,11 @@ class Store(CredentialStore):
             db.execute(f"CREATE TRIGGER IF NOT EXISTS event_options_{name} AFTER {event} ON events BEGIN {body} END")
 
     def where(self, query: dict) -> tuple[str, list]:
-        hours = {"1h": 1, "5h": 5, "24h": 24, "7d": 168, "30d": 720}.get(query.get("range"), 24)
-        start = datetime.fromtimestamp(time.time() - hours * 3600, timezone.utc).isoformat(timespec="milliseconds")
+        start, end = period(query)
         clauses, args = ["e.timestamp >= ?"], [start]
+        if end:
+            clauses.append("e.timestamp < ?")
+            args.append(end)
         for field in ("model", "provider", "source", "client"):
             if value := query.get(field):
                 clauses.append(f"e.{field} = ?")
@@ -337,7 +356,7 @@ class Store(CredentialStore):
             oldest = db.execute("SELECT MIN(timestamp) FROM events").fetchone()[0]
             # If the time predicate excludes nothing, a time-index traversal
             # just adds rowid lookups. Scan the table once in storage order.
-            if oldest is not None and oldest >= args[0]:
+            if query.get("range") != "custom" and oldest is not None and oldest >= args[0]:
                 return "NOT INDEXED"
         return f"INDEXED BY {index}"
 
@@ -375,6 +394,8 @@ class Store(CredentialStore):
 
     def summary(self, query: dict) -> dict:
         where, args = self.where(query)
+        daily = query.get("range") in ("90d", "180d", "365d", "custom")
+        bucket = "substr(e.timestamp,1,10)||'T00:00:00+00:00'" if daily else "substr(e.timestamp,1,13)||':00:00+00:00'"
         with self.connect() as db:
             db.execute("BEGIN")
             source = self.aggregate_source(db, query, args)
@@ -382,7 +403,7 @@ class Store(CredentialStore):
             # snapshot. Prices remain query-time estimates, never a stale cache.
             hint = "MATERIALIZED " if sqlite3.sqlite_version_info >= (3, 35, 0) else ""
             grouped = [dict(r) for r in db.execute(f"""WITH filtered AS {hint}(
-                SELECT e.model,substr(e.timestamp,1,13)||':00:00+00:00' hour,e.failed,e.latency_ms,
+                SELECT e.model,{bucket} hour,e.failed,e.latency_ms,
                   {self.token_sql('input_tokens')} input_tokens,{self.token_sql('output_tokens')} output_tokens,
                   {self.token_sql('reasoning_tokens')} reasoning_tokens,{self.token_sql('cached_tokens')} cached_tokens,
                   {self.token_sql('total_tokens')} total_tokens,{self.cost_sql()} estimated_cost,
@@ -451,7 +472,7 @@ class Store(CredentialStore):
             if row["basis"] == PRICE_PRESET["id"] and row["model"] in sources:
                 row.update(
                     source_url=sources[row["model"]]["source_url"],
-                    verified_at=PRICE_PRESET["verified_at"],
+                    verified_at=sources[row["model"]].get("verified_at", PRICE_PRESET["previous_verified_at"]),
                 )
         return rows
 
@@ -499,12 +520,18 @@ class Store(CredentialStore):
             if basis == PRICE_PRESET["id"]:
                 db.execute("INSERT INTO price_rules VALUES(?,?,?,?,?)", [model, basis, *prices])
 
-    def prune(self):
+    def prune(self, budget=USAGE_BUDGET):
+        # Free pages remain allocated for reuse. Counting them again would
+        # repeatedly evict history even when no new data was written.
         with self.connect() as db:
-            db.execute("DELETE FROM events WHERE timestamp < ?", [datetime.fromtimestamp(time.time()-90*86400, timezone.utc).isoformat()])
-            count = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
-            if count > 250000:
-                db.execute("DELETE FROM events WHERE id IN (SELECT id FROM events ORDER BY timestamp LIMIT ?)", [count - 250000])
+            db.execute("BEGIN IMMEDIATE")
+            def pragma(name):
+                return db.execute("PRAGMA " + name).fetchone()[0]
+            used = (pragma("page_count") - pragma("freelist_count")) * pragma("page_size")
+            if used <= budget:
+                return 0
+            return db.execute("""DELETE FROM events WHERE rowid IN (
+                SELECT rowid FROM events ORDER BY timestamp, rowid LIMIT 2000)""").rowcount
 
 
 class Keeper:
@@ -591,8 +618,9 @@ class Keeper:
                     self.last_collected = datetime.now(timezone.utc).isoformat()
                 self.state, self.last_error = "running", None
                 if time.time() - housekeeping > 3600:
-                    self.store.prune()
-                    housekeeping = time.time()
+                    trimmed = self.store.prune()
+                    # While above budget, drain a bounded batch each minute.
+                    housekeeping = time.time() - (3540 if trimmed else 0)
                 self.stop.wait(3)
             except urllib.error.HTTPError as error:
                 self.state, self.last_error = "waiting", f"http_{error.code}"
@@ -617,7 +645,7 @@ class Keeper:
                 "metadata_error": self.metadata_error, "metadata_coverage": self.metadata_coverage,
                 "rejected_this_run": self.rejected, "duplicates_this_run": self.duplicates,
                 "pending_count": self.pending_count,
-                "retention_days": 90, "record_limit": 250000, "mode": "http_queue"}
+                "retention_days": None, "record_limit": None, "budget_bytes": USAGE_BUDGET, "mode": "http_queue"}
 
 
 def make_handler(keeper: Keeper, page: Path):
@@ -679,8 +707,25 @@ def make_handler(keeper: Keeper, page: Path):
                     return self.respond({"error": "unauthorized"}, 401)
                 route = parsed.path.removeprefix(API)
                 query = dict(urllib.parse.parse_qsl(parsed.query))
+                if query.get("range") == "custom":
+                    try:
+                        period(query)
+                    except (ValueError, OverflowError):
+                        return self.respond({"error": "invalid_interval"}, 400)
                 if route == "status":
                     return self.respond(keeper.status())
+                if route == "security":
+                    try:
+                        with SECURITY_SUMMARY.open("rb") as stream:
+                            raw = stream.read(131073)
+                        data = json.loads(raw)
+                        if (len(raw) > 131072 or not isinstance(data, dict) or data.get("version") != 1
+                                or not isinstance(data.get("generated"), int)):
+                            raise ValueError("bad snapshot")
+                        data["served"] = int(time.time())
+                    except (ValueError, OSError, RecursionError):
+                        return self.respond({"error": "security_unavailable"}, 503)
+                    return self.respond(data)
                 if route == "summary":
                     return self.respond(keeper.store.summary(query))
                 if route == "events":

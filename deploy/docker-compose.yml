@@ -1,7 +1,7 @@
 name: cpa-personal-ssh
 x-logging: &logs
   driver: local
-  options: {max-size: "10m", max-file: "3"}
+  options: {max-size: "15m", max-file: "3"}
 x-security: &security
   restart: unless-stopped
   read_only: true

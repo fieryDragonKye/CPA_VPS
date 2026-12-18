@@ -12,6 +12,19 @@ import test_server as fixtures
 
 
 class PricingTests(unittest.TestCase):
+    def test_astra_63_standard_and_long(self):
+        self.store.import_price_preset(PRICE_PRESET["id"])
+        for n in (272000, 272001):
+            self.store.ingest([event(model="gpt-6.3-astra", request_id=str(n),
+                                     tokens={"input_tokens": n, "cached_tokens": 200000,
+                                             "output_tokens": 120})])
+        rows = self.store.events({})["rows"]
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            n = row["input_tokens"]
+            rate, cached, output = (8, .4, 40) if n == 272000 else (16, .8, 60)
+            self.assertAlmostEqual(row["estimated_cost"], ((n-200000)*rate + 200000*cached + 120*output)/1e6)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.temp.name) / 'usage.sqlite')

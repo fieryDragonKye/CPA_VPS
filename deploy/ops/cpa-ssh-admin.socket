@@ -1,0 +1,12 @@
+[Unit]
+Description=CPA local SSH ban administration socket
+
+[Socket]
+ListenStream=/run/cpa-ssh-admin/control.sock
+DirectoryMode=0700
+SocketMode=0600
+RemoveOnStop=yes
+Backlog=12
+
+[Install]
+WantedBy=sockets.target

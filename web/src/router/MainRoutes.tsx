@@ -2,6 +2,7 @@ import { Navigate, useRoutes, type Location } from 'react-router-dom';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { InsightsPage } from '@/features/insights/InsightsPage';
 import { CredentialsPage } from '@/features/credentials/CredentialsPage';
+import { SecurityPage } from '@/features/security/SecurityPage';
 import { ProvidersWorkbenchPage } from '@/features/providers/ProvidersWorkbenchPage';
 import { AuthFilesPage } from '@/features/authFiles/AuthFilesPage';
 import { AuthFilesOAuthExcludedEditPage } from '@/pages/AuthFilesOAuthExcludedEditPage';
@@ -20,6 +21,7 @@ const createMainRoutes = (supportsPlugin: boolean) => [
   { path: '/', element: <InsightsPage /> },
   { path: '/insights', element: <InsightsPage /> },
   { path: '/credential-analytics', element: <CredentialsPage /> },
+  { path: '/security', element: <SecurityPage /> },
   { path: '/dashboard', element: <DashboardPage /> },
   { path: '/settings', element: <Navigate to="/config" replace /> },
   { path: '/api-keys', element: <Navigate to="/config" replace /> },

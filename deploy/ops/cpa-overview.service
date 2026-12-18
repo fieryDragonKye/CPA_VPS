@@ -1,0 +1,19 @@
+[Unit]
+Description=CPA read-only security dashboard aggregate
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/cpa-personal/operations/security_snapshot.py
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cpa-overview
+InaccessiblePaths=-/srv/cpa-personal-ssh -/srv/cpa-public-https -/var/lib/private/cpa-security/source.key
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_CHOWN
+TimeoutStartSec=25
+CPUQuota=15%
+MemoryMax=48M

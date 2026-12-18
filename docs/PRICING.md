@@ -4,10 +4,11 @@
 
 ## 默认依据
 
-使用 OpenAI 官方 **Standard API** 参考价。参考价格于 2026-11-18 核对，以下单价为 USD / 百万 Token。每个模型的官方来源保存在 [pricing.json](../insights/pricing.json)。
+使用 OpenAI 官方 **Standard API** 参考价。2026-12-16 核对了 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)，其他条目沿用 2026-11-18 版本。以下单价为 USD / 百万 Token。每个模型的官方来源保存在 [pricing.json](../insights/pricing.json)。
 
 | 模型 | 普通输入 | 缓存输入 | 输出 |
 |---|---:|---:|---:|
+| gpt-6.3-astra | 8 | 0.40 | 40 |
 | gpt-6.2-sol | 2 | 0.10 | 10 |
 | gpt-6.2-astra | 8 | 0.40 | 40 |
 | gpt-6.1-sol | 2 | 0.10 | 10 |

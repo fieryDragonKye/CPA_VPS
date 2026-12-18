@@ -22,6 +22,31 @@ def event(**overrides):
 
 
 class StoreTests(unittest.TestCase):
+    def test_calendar_and_page_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "usage.sqlite")
+            with store.connect() as db:
+                db.executemany("INSERT INTO events(id,timestamp,model,failed) VALUES (?,?,?,0)",
+                               [(str(n), f"2020-01-0{1+n//1000}T16:00:00.000+00:00", "test")
+                                for n in range(3000)])
+            self.assertEqual(store.prune(), 0)
+            q = dict(range="custom", start="2020-01-02T00:00:00+08:00", end="2020-01-03T00:00:00+08:00")
+            self.assertEqual(store.summary(q)["requests"], 1000)
+            self.assertEqual(len(store.events(q, export=True)["rows"]), 1000)
+            self.assertEqual(store.events(q)["page_size"], 25)
+            with self.assertRaises(ValueError):
+                store.where(dict(q, end=q["start"]))
+            with self.assertRaises(ValueError):
+                store.where(dict(q, end="2023-01-01T00:00:00Z"))
+            self.assertEqual(store.prune(1), 2000)
+            self.assertEqual(store.events(q)["total"], 0)
+            with store.connect() as db:
+                pages, free, size = [db.execute("PRAGMA "+p).fetchone()[0]
+                                     for p in ("page_count", "freelist_count", "page_size")]
+            self.assertGreater(free, 0)
+            self.assertEqual(store.prune((pages-free)*size), 0)
+            self.assertEqual(store.summary(q)["stored_records"], 1000)
+
     def test_ttft_validation_and_stable_identity(self):
         baseline = normalize(event())
         for value in (None, 0, -1, True, "unknown", float("nan"), float("inf"), 10**500):
@@ -171,6 +196,23 @@ class HttpTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as result:
             self.request(API + "summary")
         self.assertEqual(result.exception.code, 401)
+
+    def test_read_only_security_snapshot(self):
+        from unittest.mock import patch
+        path = Path(self.temp.name) / "summary.json"
+        route = API + "security"
+        headers = {"Authorization": "Bearer test-key"}
+        with patch("server.SECURITY_SUMMARY", path):
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                self.request(route)
+            self.assertEqual(denied.exception.code, 401)
+            with self.assertRaises(urllib.error.HTTPError) as offline:
+                self.request(route, headers)
+            self.assertEqual(offline.exception.code, 503)
+            path.write_text('{"version":1,"generated":123}')
+            with self.request(route, headers) as response:
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                self.assertEqual(json.load(response)["generated"], 123)
 
     def test_cross_origin_access_denied(self):
         with self.assertRaises(urllib.error.HTTPError) as result:

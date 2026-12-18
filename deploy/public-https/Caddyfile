@@ -26,7 +26,7 @@ cpa.example.org {
 
 	@management path /v0/management /v0/management/* /v8/management /v8/management/*
 	handle @management {
-		forward_auth 127.0.0.1:18320 {
+		forward_auth 127.0.0.1:18322 {
 			# Keep query parameters on the original upstream request only.
 			uri /verify?
 			header_up X-CPA-Peer {http.request.remote.host}
@@ -34,6 +34,18 @@ cpa.example.org {
 				dial_timeout 1s
 				response_header_timeout 5s
 				max_conns_per_host 16
+			}
+		}
+		@sshAdmin path /v8/management/extensions/insights/security/ssh
+		reverse_proxy @sshAdmin unix//run/cpa-ssh-admin/control.sock {
+			header_up X-CPA-Peer {http.request.remote.host}
+			header_up -Authorization
+			header_up -X-Management-Key
+			header_up -Cookie
+			transport http {
+				dial_timeout 1s
+				response_header_timeout 20s
+				keepalive off
 			}
 		}
 		reverse_proxy 127.0.0.1:18318
@@ -57,7 +69,7 @@ cpa.example.org {
 
 	@api path /v1/models /v1/responses
 	handle @api {
-		forward_auth 127.0.0.1:18320 {
+		forward_auth 127.0.0.1:18321 {
 			uri /check-api?
 			header_up X-CPA-Peer {http.request.remote.host}
 			transport http {

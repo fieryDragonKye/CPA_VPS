@@ -1,0 +1,9 @@
+services:
+  public-https:
+    volumes:
+      - type: bind
+        source: /run/cpa-ssh-admin
+        target: /run/cpa-ssh-admin
+        read_only: true
+        bind:
+          create_host_path: false

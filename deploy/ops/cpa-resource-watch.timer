@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample CPA resources every two minutes
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=120s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

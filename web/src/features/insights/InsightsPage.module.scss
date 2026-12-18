@@ -109,8 +109,25 @@
   gap: 14px;
   margin-bottom: 24px;
 }
+.history {
+  color: var(--text-secondary);
+  font-size: 13px;
+  summary { cursor: pointer; }
+  form, label { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  form { margin-top: 12px; }
+  input {
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font: inherit;
+  }
+}
 .range {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-self: flex-start;
   background: var(--bg-primary);
   border: 1px solid var(--border-color);

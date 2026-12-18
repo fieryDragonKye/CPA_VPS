@@ -11,11 +11,13 @@
 dest=/srv/cpa-public-https
 sudo install -d -o root -g 10001 -m 750 "$dest"
 sudo install -d -o root -g root -m 700 "$dest/data" "$dest/runtime-config"
-sudo install -m 644 deploy/public-https/{Caddyfile,compose.yaml} deploy/management-auth/management_auth.py "$dest/"
-sudo install -m 644 deploy/management-auth/cpa-public-management-auth.service /etc/systemd/system/
+sudo install -m 644 deploy/public-https/{Caddyfile,compose.yaml} "$dest/"
+sudo install -m 644 deploy/management-auth/management_auth.py "$dest/auth_worker.py"
+sudo install -m 644 deploy/management-auth/cpa-auth@.{service,socket} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now cpa-public-management-auth.service
-curl -i -H 'X-CPA-Peer: 127.0.0.1' http://127.0.0.1:18320/verify
+sudo systemctl enable --now cpa-auth@1832{1,2}.socket
+sudo systemctl enable --now cpa-auth@1832{1,2}.service
+curl -i -H 'X-CPA-Peer: 127.0.0.1' http://127.0.0.1:18322/verify
 ```
 
 3. 使用 Bash 执行上面的命令。未带密钥应返回 401。若服务未启动，先检查配置路径、权限及依赖。把目标 Caddyfile 中两处 cpa.example.org 均替换为实际主机名，按 [DNS 指南](DNS_MIGRATION.md) 检查解析和防火墙。
@@ -26,7 +28,22 @@ curl -i -H 'X-CPA-Peer: 127.0.0.1' http://127.0.0.1:18320/verify
 
 ## 认证失败保护
 
-公网 Caddy 与管理鉴权脚本须配套更新和回退。两个入口都依赖本机 18320 服务，服务不可用会影响公网 API。脚本读取 access.api-keys 中的字符串列表。API 预检只针对请求头中的密钥，最终鉴权及凭证权限由 CPA 执行。保留 SSH 隧道作为备用入口。
+如需按容量保留脱敏的鉴权事件，参见[安全中心采集说明](SECURITY_EVENTS.md)。该组件可选，独立于鉴权决策和推理请求。
+
+公网 Caddy 按路径选择两个独立的本机进程。管理请求交给 127.0.0.1:18322 的 /verify 检查管理密钥。模型请求交给 127.0.0.1:18321 的 /check-api 进行错误密钥限频。API 预检只对照 access.api-keys 字符串列表和请求头，204 表示继续交给 CPA。无密钥和未达到限频条件的错误密钥也可能得到预检 204，最终能否调用及凭证范围由 CPA 强制校验。公开入口匿名 /v1/models 必须返回 401 或 403。不要把内部预检当作登录结果。
+
+systemd 单独持有两个回环监听端口。工作进程通过 setpriv 切换到 UID/GID 10001，接收对应监听描述符，只提供一种检查。每个进程最多 24 个并发工作线程，内存高水位 48 MiB、上限 64 MiB。退出后约 500 毫秒开始恢复，60 秒内最多启动 8 次。重启期间新连接可在监听队列等待，正在处理的请求仍可能失败。鉴权不可用时对应入口返回错误，禁止改成无条件放行。主机、Caddy、配置文件、CPA 仍为共享依赖。两套服务都需要读取同一份 YAML，配置整体损坏可能同时影响两边。
+
+检查服务与启动限制，先修复权限、配置或依赖错误，再恢复受影响的实例。下例仅恢复 API 预检，管理端使用 18322。
+
+```bash
+sudo systemctl show cpa-auth@1832{1,2}.service -p ActiveState -p NRestarts -p MemoryCurrent
+sudo journalctl -u cpa-auth@18321.service -n 20
+sudo systemctl reset-failed cpa-auth@18321.{socket,service}
+sudo systemctl start cpa-auth@18321.{socket,service}
+```
+
+升级旧版时先备份旧脚本、单元和 Caddyfile。保留原 18320 服务运行，另行安装新进程并验证。确认没有活跃流式传输后，校验 Caddyfile 并按 [Caddy 信号说明](https://caddyserver.com/docs/command-line#signals) 重载。文件单独绑定到容器时须核对容器内配置内容。复查新路由和公网认证通过后才停用旧单元。回退先启动旧单元并验证，再还原旧 Caddyfile 并重载。恢复确认前不要停用新监听。保留 SSH 备用入口。
 
 - Caddy 使用 TCP 对端地址覆盖 X-CPA-Peer。适用于 DNS 直连。接入 CDN 或其他代理前须先配置可信代理和客户端地址解析，避免多个用户共用封禁记录。
 - 管理端每个 IP 在 10 分钟内累计 5 次错误进入冷却，30 秒内相同错误密钥合并，缺少密钥不计，成功清零。冷却期间该 IP 不能登录管理端。依次限制 15 分钟、1 小时、24 小时。

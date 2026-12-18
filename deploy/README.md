@@ -1,5 +1,9 @@
 # Linux 私有部署模板
 
+2 GiB 主机可选用[日志预算与资源监测](../docs/RESOURCE_WATCH.md)，独立于用量队列运行。
+
+[安全中心](../docs/SECURITY_EVENTS.md)按阶段安装。`ops/overview.compose.yaml` 只叠加到业务 Compose，向 insights 提供只读汇总目录。`public-https/ssh-admin.compose.yaml` 只叠加到公网 Caddy，需先启用宿主机管理套接字。两份模板都不包含实例密钥。
+
 首次部署或复用到其他网站时，请先阅读[通用服务器防护与验收](../docs/SECURITY_BASELINE.md)。SSH 提供临时和永久两种策略，只选一种。
 
 默认使用 SSH 隧道。需要公网访问时，先阅读[网络架构](../docs/NETWORK_ARCHITECTURE.md)和[HTTPS 部署步骤](../docs/HTTPS_DEPLOYMENT.md)。

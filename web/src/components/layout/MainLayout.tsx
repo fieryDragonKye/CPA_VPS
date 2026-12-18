@@ -20,6 +20,7 @@ import { MainRoutes } from '@/router/MainRoutes';
 import { authFilesApi, pluginsApi } from '@/services/api';
 import {
   IconSidebarAuthFiles,
+  IconShield,
   IconSidebarConfig,
   IconSidebarDashboard,
   IconSidebarLogs,
@@ -650,6 +651,11 @@ export function MainLayout() {
           path: '/credential-analytics',
           labelKey: 'credentialAnalytics.title',
           icon: sidebarIcons.authFiles,
+        },
+        {
+          path: '/security',
+          labelKey: 'securityCenter.title',
+          icon: <IconShield size={18} />,
         },
         {
           path: '/quota',

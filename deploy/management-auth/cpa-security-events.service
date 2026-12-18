@@ -1,0 +1,36 @@
+[Unit]
+Description=CPA security event history
+Requires=cpa-security-events.socket
+After=cpa-security-events.socket
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+DynamicUser=yes
+StateDirectory=cpa-security
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/cpa-security/security_events.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/srv/cpa-personal-ssh -/srv/cpa-public-https
+RestrictAddressFamilies=AF_UNIX
+MemoryHigh=24M
+MemoryMax=40M
+CPUQuota=10%
+TasksMax=4
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
